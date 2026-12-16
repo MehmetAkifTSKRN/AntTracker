@@ -35,7 +35,7 @@ struct TelemStatus {
   uint32_t packets;        // total packets decoded
   uint32_t fixes;          // total position fixes
   uint8_t  lastProto;      // Protocol enum of last decoded packet
-  uint8_t  lastSource;     // 0 none, 1 UART, 2 UDP, 3 ESPNOW, 4 BT, 5 BLE
+  uint8_t  lastSource;     // 0 none, 1 UART, 2 UDP, 3 ESPNOW, 4 BT, 5 BLE, 6 WiFi decoded
   // HUD
   uint8_t  sats;
   uint8_t  rssi;
@@ -64,6 +64,8 @@ extern uint32_t    backpackSeen;
 
 // Tracker address. The ELRS backpack keeps its own default AP address 10.0.0.1.
 #define AAT_IP_STR "10.0.0.2"
+// In "join backpack WiFi" mode the tracker's own AP moves off the backpack's 10.0.0.x subnet
+#define AAT_IP_JOIN_STR "10.0.1.2"
 
 // main.cpp
 void logScreenPrintln(const String &s);
@@ -122,7 +124,15 @@ void displaySetup();
 void displayLoop();
 void displayLog(const String &s);
 
+// bpjoin.cpp - join the backpack's own WiFi + passive decode of backpack->GCS traffic
+bool bpJoinActive();
+void bpJoinSetup();
+void bpJoinLoop();
+void bpJoinStatusJson(String &out);
+String bpJoinStaIp();
+
 // web.cpp
+const char *trackerApIp();
 void webSetup();
 void webLoop();
 extern volatile bool rebootRequested;

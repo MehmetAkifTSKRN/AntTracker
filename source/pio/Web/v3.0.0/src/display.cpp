@@ -83,7 +83,13 @@ static void paintInfo()
   snprintf(b, sizeof(b), "%s S%u %s", ts.telemGood ? protoName(ts.lastProto) : "NO TELEM", ts.sats, ts.motArmed ? "ARM" : "");
   display.println(b);
   // always show that we broadcast WiFi and where the web UI is
-  snprintf(b, sizeof(b), "%s %s%s", AAT_IP_STR, cfg.ap_ssid, strlen(cfg.ap_pw) >= 8 ? "" : " open");
+  if (bpJoinActive()) {
+    String sta = bpJoinStaIp();   // tracker address on the backpack's WiFi
+    if (sta.length()) snprintf(b, sizeof(b), "BP WiFi %s", sta.c_str());
+    else snprintf(b, sizeof(b), "BP srch AP %s", trackerApIp());
+  } else {
+    snprintf(b, sizeof(b), "%s %s%s", trackerApIp(), cfg.ap_ssid, strlen(cfg.ap_pw) >= 8 ? "" : " open");
+  }
   display.println(String(b).substring(0, COLS));
   snprintf(b, sizeof(b), "Home:%s Dist:%.0fm", finalHomeStored ? "Y" : "N", outVec.dist);
   display.println(b);

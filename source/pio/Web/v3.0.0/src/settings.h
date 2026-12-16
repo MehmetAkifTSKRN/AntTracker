@@ -37,6 +37,12 @@ enum Protocol : int32_t {
   B(bt_master,       true,    R)                                                           \
   S(ble_name,        32, "Hello", R)                                                       \
   I(telem_timeout_s, 12,      L)                                                           \
+  /* ---------- join the backpack's own WiFi (no changes on backpack / GCS) ---------- */ \
+  B(bp_join,         false,   R)  /* tracker joins the backpack AP as a client */          \
+  S(bp_ssid,         33, "",  R)  /* empty = find "ExpressLRS TX Backpack ..." */          \
+  S(bp_pass,         64, "expresslrs", R)                                                  \
+  B(bp_sniff,        true,    R)  /* decode backpack->GCS traffic (WPA2, known pw) */      \
+  S(bp_static_ip,    16, "10.0.0.250", R) /* tracker address on backpack WiFi; empty=DHCP */ \
   /* ---------- home & heading ---------- */                                               \
   I(heading_source,  2,       R)  /* 1 FC GPS, 2 FC compass, 3 box compass, 4 box GPS+compass */ \
   I(compass_type,    0,       R)  /* 0 QMC5883L, 1 HMC5883L */                             \

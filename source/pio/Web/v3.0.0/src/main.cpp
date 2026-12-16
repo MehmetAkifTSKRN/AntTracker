@@ -166,6 +166,7 @@ void setup()
 void loop()
 {
   linkLoop();
+  bpJoinLoop();
   trackingLoop();
   motorsLoop();
   serviceButtons();

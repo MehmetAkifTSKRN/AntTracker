@@ -73,6 +73,7 @@ code{background:#0b1015;padding:1px 5px;border-radius:4px}
  </div>
  <div class="card"><h2>ELRS Backpack</h2>
   <p class="note" id="bpinfo"></p>
+  <p class="note"><b>Easiest - change nothing on backpack or ground station:</b> Settings &gt; <i>Join ELRS backpack WiFi</i> &gt; tick <i>Join the backpack's own WiFi</i>, Save &amp; reboot. The tracker joins "ExpressLRS TX Backpack ..." (address 10.0.0.250) and keeps tracking even while QGC / Mission Planner talk to the backpack directly. Power the tracker before connecting the phone/PC to the backpack, or reconnect the phone/PC WiFi once.</p>
   <p class="note"><b>Betaflight / iNav (CRSF):</b> keep backpack <i>Telemetry = ESPNOW</i>, set the binding phrase here. Nothing else to do.<br>
   <b>ArduPilot (MAVLink):</b> set backpack <i>Telemetry = WiFi</i> and open its web page: set <i>Home network</i> to this tracker's SSID (open network, no password). It joins this WiFi and gets <code>10.0.0.3</code> or above; the tracker itself is <code>10.0.0.2</code>. When the backpack is not joined it runs its own WiFi at <code>10.0.0.1</code> as usual. Medium "ELRS Backpack" listens to ESPNOW and WiFi at the same time and detects CRSF vs MAVLink per packet.<br>
   <b>Ground station too:</b> on the backpack page set <i>MAVLink send port</i> to <code>14560</code>; here set <i>UDP listen port</i> 14560 and enable <i>GCS relay</i>. Phones/PCs joined to this WiFi then get MAVLink on 14550 (QGC / Mission Planner), and their commands are forwarded to the aircraft.</p>
@@ -115,6 +116,12 @@ const S=[
  ['mav_fix_min','MAVLink min GPS fix type','num',0,0,'3 = 3D fix'],['data_streams','Request MAVLink data streams','chk'],['qlrs','QLRS MAVLink variant','chk'],
  ['telem_timeout_s','Telemetry timeout (s)','num'],
  ['bt_name','Bluetooth slave name','txt',0,1],['bt_master','Bluetooth master mode','chk',0,1],['ble_name','BLE server name','txt',0,1]]],
+['Join ELRS backpack WiFi (no changes on backpack or GCS)',[
+ ['bp_join','Join the backpack\'s own WiFi','chk',0,1,'Tracker connects to "ExpressLRS TX Backpack ..." as a client. Use with input medium "ELRS Backpack". The tracker\'s own WiFi then moves to 10.0.1.2'],
+ ['bp_ssid','Backpack WiFi name','txt',0,1,'Empty = find it automatically'],
+ ['bp_pass','Backpack WiFi password','txt',0,1,'Backpack default: expresslrs'],
+ ['bp_sniff','Keep tracking while a GCS is connected','chk',0,1,'Passively decodes backpack-to-GCS packets with the known WiFi password. Power the tracker before connecting the phone/PC, or reconnect the phone/PC WiFi once'],
+ ['bp_static_ip','Tracker address on backpack WiFi','txt',0,1,'Empty = DHCP. Default 10.0.0.250']]],
 ['Home & heading',[
  ['heading_source','Heading source','sel',HS,1],['set_home_on_arm','Set home when armed','chk'],
  ['home_decay_s','Restore home after power loss within (s)','num'],['min_dist','Min distance to track (m)','num'],
@@ -179,7 +186,7 @@ function ota(){const f=$('#fw').files[0];if(!f)return;const fd=new FormData();fd
 // ------------------------------------------------------------------ status
 const yes=(v,t='yes',f='no')=>`<span class="pill ${v?'ok':'bad'}">${v?t:f}</span>`;
 const kv=(k,v)=>`<div class="kv"><span>${k}</span><span>${v}</span></div>`;
-const SRC=['-','UART','WiFi UDP','ESPNOW','BT','BLE'];const PH=['startup','set mid-front','set home','tracking'];
+const SRC=['-','UART','WiFi UDP','ESPNOW','BT','BLE','WiFi decoded'];const PH=['startup','set mid-front','set home','tracking'];
 function dial(s){const c=$('#dial'),x=c.getContext('2d'),W=c.width,R=W/2-14,cx=W/2,cy=W/2;x.clearRect(0,0,W,W);
  x.strokeStyle='#2a3540';x.lineWidth=1;for(const r of [R,R*2/3,R/3]){x.beginPath();x.arc(cx,cy,r,0,7);x.stroke()}
  x.fillStyle='#8b98a5';x.font='12px sans-serif';x.textAlign='center';x.fillText('N',cx,12);x.fillText('S',cx,W-2);x.fillText('E',W-6,cy+4);x.fillText('W',6,cy+4);
@@ -190,7 +197,10 @@ async function poll(){try{const r=await fetch('/api/status');const s=await r.jso
  $('#st-link').innerHTML=kv('Medium',s.medium)+kv('Protocol (seen)',s.proto_seen+' / '+SRC[s.source||0])+kv('Telemetry',yes(s.telem,'good','none'))+
   kv('Packets / fixes',s.packets+' / '+s.fixes)+kv('ESPNOW',yes(s.espnow,'on','off')+' '+s.cnt_espnow)+kv('UDP',yes(s.udp,'on','off')+' '+s.cnt_udp)+
   kv('Backpack IP',s.backpack_ip!='0.0.0.0'?`<a href="/backpack" target="_blank">${s.backpack_ip}</a> (${s.backpack_age}s)`:'-')+
-  kv('GCS relay',s.relay?`up ${s.relay_down} / down ${s.relay_up}`:'off')+kv('WiFi ch / clients',s.wifi_ch+' / '+s.ap_clients)+(s.sta_ip?kv('STA IP',s.sta_ip):'')+kv('MAVLink heartbeat',yes(s.mav_hb));
+  kv('GCS relay',s.relay?`up ${s.relay_down} / down ${s.relay_up}`:'off')+kv('WiFi ch / clients',s.wifi_ch+' / '+s.ap_clients)+(s.sta_ip?kv('STA IP',s.sta_ip):'')+kv('MAVLink heartbeat',yes(s.mav_hb))+
+  (s.bpj?kv('Backpack WiFi',`${s.bpj_state}${s.bpj_ssid?' "'+s.bpj_ssid+'"':''}${s.bpj_ip?' as '+s.bpj_ip+' ('+s.bpj_rssi+' dBm)':''}`)+
+   kv('GCS decode',!s.bpj_sniff?'off':`${s.bpj_keys} key(s), ${s.bpj_dec} pkts`+(s.bpj_nokey?' <span class="pill wn">GCS connected before tracker: reconnect its WiFi</span>':'')+
+     (s.bpj_micfail?' <span class="pill bad">handshake check failed - wrong password?</span>':'')+(s.bpj_unsup?' <span class="pill bad">unsupported WiFi security</span>':'')):'');
  $('#st-track').innerHTML=kv('Phase',PH[s.phase]||s.phase)+kv('Home',yes(s.home_set,'set','not set'))+kv('Home hdg',s.hom_hdg.toFixed(1)+'&deg;')+
   kv('Distance',s.dist.toFixed(1)+' m')+kv('Raw az / el',s.raw_az.toFixed(1)+' / '+s.raw_el.toFixed(1))+kv('Predicted az / el',s.out_az.toFixed(1)+' / '+s.out_el.toFixed(1))+
   kv('Velocity E/N/U',s.ve.toFixed(1)+' / '+s.vn.toFixed(1)+' / '+s.vu.toFixed(1)+' m/s')+kv('Last fix age',s.fix_age+' ms')+kv('Servo az / el',s.motor_az.toFixed(1)+' / '+s.motor_el.toFixed(1));

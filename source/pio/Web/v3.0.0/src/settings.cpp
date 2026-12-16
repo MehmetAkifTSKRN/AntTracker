@@ -66,6 +66,10 @@ bool settingsFromJson(const char *json, Settings &s, bool &rebootNeeded, String 
   s.pred_vel_trust = constrain(s.pred_vel_trust, 0.0f, 1.0f);
   if (s.pred_max_ms < 0) s.pred_max_ms = 0;
   if (s.pred_max_ms > 5000) s.pred_max_ms = 5000;
+  if (s.bp_join && s.gcs_relay) { err = "'Join backpack WiFi' and 'GCS relay' cannot be used together"; return false; }
+  if (s.bp_join && s.sta_enable) { err = "'Join backpack WiFi' and 'Also join another WiFi' cannot be used together"; return false; }
+  if (s.bp_join && s.medium != MED_ELRS_BACKPACK && s.medium != MED_WIFI_UDP) { err = "'Join backpack WiFi' needs input medium 'ELRS Backpack' or 'WiFi UDP'"; return false; }
+  if (strlen(s.bp_static_ip) && !IPAddress().fromString(s.bp_static_ip)) { err = "Backpack WiFi static IP is not a valid address"; return false; }
   if (s.gcs_relay && s.gcs_port == s.udp_port) {
     err = "GCS relay needs different ports: set the backpack MAVLink send port (and 'UDP listen port' here) to e.g. 14560";
     return false;

@@ -18,6 +18,7 @@
 #endif
 
 IPAddress backpackIP(0, 0, 0, 0);
+uint32_t  lastEspnowMs = 0;
 uint32_t  backpackSeen = 0;
 
 static HardwareSerial inSerial(1);
@@ -392,6 +393,7 @@ void linkLoop()
     EspNowPkt p;
     while (xQueueReceive(espnowQ, &p, 0) == pdTRUE) {
       cntEspnow++;
+      lastEspnowMs = millis();
       handlePacket(p.data, p.len, 3);
     }
   }

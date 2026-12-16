@@ -10,7 +10,9 @@
 
 static WebServer server(80);
 static DNSServer dns;
-static const IPAddress AP_IP(10, 0, 0, 2);
+static IPAddress AP_IP(10, 0, 0, 2);
+static char apIpStr[16] = AAT_IP_STR;
+const char *trackerApIp() { return apIpStr; }
 static const IPAddress AP_MASK(255, 255, 255, 0);
 volatile bool rebootRequested = false;
 static uint32_t rebootAt = 0;
@@ -23,6 +25,7 @@ static void handleStatus()
   linkStatusJson(s);
   s += ",";
   trackingStatusJson(s);
+  bpJoinStatusJson(s);
   char b[160];
   snprintf(b, sizeof(b), ",\"ver\":\"%d.%d.%d\",\"uptime\":%lu,\"heap\":%u,\"steppers\":%s}",
            MAJOR_VERSION, MINOR_VERSION, PATCH_LEVEL, (unsigned long)(millis() / 1000), ESP.getFreeHeap(),
@@ -89,7 +92,7 @@ static void handleBackpack()
 static void handleNotFound()
 {
   // captive portal: send everything else to the UI
-  server.sendHeader("Location", "http://" AAT_IP_STR "/");
+  server.sendHeader("Location", "http://" + server.client().localIP().toString() + "/");
   server.send(302, "text/plain", "");
 }
 
@@ -122,6 +125,10 @@ void webSetup()
   WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
   linkPreWifi();                                   // ESPNOW: set STA MAC before anything connects
+  if (bpJoinActive()) {                            // backpack network is 10.0.0.x: move our AP off it
+    AP_IP = IPAddress(10, 0, 1, 2);
+    strlcpy(apIpStr, AAT_IP_JOIN_STR, sizeof(apIpStr));
+  }
   WiFi.softAPConfig(AP_IP, AP_IP, AP_MASK);       // DHCP hands out 10.0.0.3 onward
   const char *pw = strlen(cfg.ap_pw) >= 8 ? cfg.ap_pw : nullptr;
   bool apOk = WiFi.softAP(cfg.ap_ssid, pw, cfg.ap_channel, 0, 8);
@@ -130,12 +137,13 @@ void webSetup()
                 WiFi.softAPIP().toString().c_str());
   logScreenPrintln(String("WiFi: ") + cfg.ap_ssid);
   logScreenPrintln(pw ? "WiFi password set" : "WiFi open, no pw");
-  logScreenPrintln("Web: " AAT_IP_STR);
+  logScreenPrintln(String("Web: ") + apIpStr);
   if (cfg.sta_enable && strlen(cfg.sta_ssid)) {
     WiFi.setHostname(cfg.hostname);
     WiFi.begin(cfg.sta_ssid, cfg.sta_pw);
     Serial.printf("STA: joining \"%s\"\n", cfg.sta_ssid);
   }
+  bpJoinSetup();
   dns.setErrorReplyCode(DNSReplyCode::NoError);
   dns.start(53, "*", AP_IP);
 
@@ -149,7 +157,7 @@ void webSetup()
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   server.onNotFound(handleNotFound);
   server.begin();
-  Serial.println("Web UI at http://" AAT_IP_STR "/");
+  Serial.printf("Web UI at http://%s/\n", apIpStr);
 }
 
 void webLoop()
