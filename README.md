@@ -1,6 +1,70 @@
-# AntTracker
-Antenna Tracker for tracking a moving model aircraft or drone with a small high-gain UHF or SHF antenna. 
-Supports Mavlink 1 & 2, Frsky D legacy, X S.Port and Passthru, CRSF, LTM, and GPS
+# AntTracker - Web Edition
 
-Please click on WiKi above
+Antenna tracker for following a model aircraft or drone with a small high-gain antenna. This is a fork of [zs6buj/AntTracker](https://github.com/zs6buj/AntTracker) (Eric Stockenstrom, ZS6BUJ). It adds a **web-configurable ESP32 version** with **ELRS backpack support for Betaflight, iNav and ArduPilot**, and **smooth predictive tracking**.
 
+[![Release](https://img.shields.io/github/v/release/MehmetAkifTSKRN/AntTracker?include_prereleases&label=release)](https://github.com/MehmetAkifTSKRN/AntTracker/releases)
+[![Wiki](https://img.shields.io/badge/docs-wiki-blue)](https://github.com/MehmetAkifTSKRN/AntTracker/wiki)
+
+> **Pre-release:** builds for all ESP32 targets and has been checked with a telemetry simulator, but has not been flight-tested yet.
+
+## Features
+
+**Web interface, no reflashing**
+- The tracker broadcasts an open WiFi network, **AAT-Tracker**. Open **http://10.0.0.2** in a browser.
+- Change every setting in the browser: input, protocol, heading source, ELRS binding phrase, servo limits and PWM, reverse, pins, WiFi and tracking tuning.
+- Live status page, Set Home, motor test and jog sliders for calibration, settings export/import, and firmware update over WiFi.
+- The display shows `10.0.0.2 AAT-Tracker open`.
+
+**ELRS Backpack: CRSF and MAVLink**
+- The tracker listens to the backpack over **ESPNOW and WiFi at the same time**.
+- **CRSF** (Betaflight / iNav) and **MAVLink** (ArduPilot) are recognised packet by packet, so you don't change any setting when you switch aircraft.
+- An optional **ground-station relay** lets QGroundControl / Mission Planner use the same backpack link while the tracker is tracking.
+
+**Smooth tracking**
+- Between telemetry packets the tracker predicts the aircraft's position and updates the servos 50 times a second, instead of jumping once per packet.
+- In simulation: about 5x lower pointing error, and steps of about 1° instead of jumps up to 7.6°.
+- Servos are driven in fine steps, with flip hysteresis for 180/180 servo pairs.
+
+**Also**
+- MAVLink, CRSF, FrSky S.Port / F.Port, LTM and NMEA over UART.
+- Heading sources: FC GPS, FC compass, tracker compass, or tracker GPS + compass.
+- Home position saved, and restored after a power loss.
+
+## Quick start
+1. Flash the `*-factory.bin` from [Releases](https://github.com/MehmetAkifTSKRN/AntTracker/releases) at address `0x0`, or build from source (see below).
+2. Join the WiFi **AAT-Tracker** (no password) and open **http://10.0.0.2**.
+3. Go to *Settings → Telemetry input*, enter your **ELRS binding phrase**, then click *Save & reboot*.
+4. Place the aircraft next to the tracker with its nose pointing the same way as the antenna at rest. Wait for a GPS fix, then press the **Set button** (or *Actions → Set Home*).
+5. Fly.
+
+For ArduPilot over the backpack's WiFi, and for using a ground station at the same time, see [ELRS Backpack Setup](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/ELRS-Backpack-Setup).
+
+## Build from source
+```
+git clone https://github.com/MehmetAkifTSKRN/AntTracker.git
+cd AntTracker/source/pio/Web/v3.0.0
+pio run -e esp32-devkit-v1 -t upload
+```
+Supported boards: ESP32 DevKit / WROOM, NodeMCU-32S, TTGO T-Display, ESP32-S2 (Mini / DevKit), ESP32-S3, ESP32-C3. See [Installation and Flashing](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/Installation-and-Flashing).
+
+Desk test without an aircraft: `python tools/telemetry_sim.py --proto mavlink` (see [Desk Testing](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/Desk-Testing)).
+
+## Documentation
+- [Wiki home](https://github.com/MehmetAkifTSKRN/AntTracker/wiki)
+- [Web Interface](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/Web-Interface)
+- [Settings Reference](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/Settings-Reference)
+- [ELRS Backpack Setup](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/ELRS-Backpack-Setup)
+- [Tracking and Prediction](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/Tracking-and-Prediction)
+
+## Repository layout
+| Path / branch | Contents |
+|---|---|
+| `web-config` branch, `source/pio/Web/v3.0.0/` | This web edition (PlatformIO project, ESP32) |
+| `source/pio/Beta/…`, `source/arduino/…`, `archives/` | ZS6BUJ's original versions, unchanged |
+| `master` branch | Identical to the original repository |
+
+The original firmware also supports Teensy, STM32 and ESP8266. This web edition is ESP32 only.
+
+## Credits and license
+Original AntTracker by **Eric Stockenstrom (ZS6BUJ)**, see [zs6buj/AntTracker](https://github.com/zs6buj/AntTracker) and its wiki.
+This software is provided under the **GNU GPL v2.0** (see [LICENSE](LICENSE)), as-is, without any warranty.
