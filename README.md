@@ -67,4 +67,4 @@ The original firmware also supports Teensy, STM32 and ESP8266. This web edition 
 
 ## Credits and license
 Original AntTracker by **Eric Stockenstrom (ZS6BUJ)**, see [zs6buj/AntTracker](https://github.com/zs6buj/AntTracker) and its wiki.
-This software is provided under the **GNU GPL v2.0** (see [LICENSE](LICENSE)), as-is, without any warranty.
+Licensed under the GNU General Public License: see [LICENSE](LICENSE), which is GPL v3. The original source file headers refer to GPL v2. Provided as-is, without any warranty.
