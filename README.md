@@ -18,7 +18,8 @@ Antenna tracker for following a model aircraft or drone with a small high-gain a
 **ELRS Backpack: CRSF and MAVLink**
 - The tracker listens to the backpack over **ESPNOW and WiFi at the same time**.
 - **CRSF** (Betaflight / iNav) and **MAVLink** (ArduPilot) are recognised packet by packet, so you don't change any setting when you switch aircraft.
-- An optional **ground-station relay** lets QGroundControl / Mission Planner use the same backpack link while the tracker is tracking.
+- **Tracker-only setup for ArduPilot (experimental):** the tracker joins the backpack's own WiFi and keeps tracking while QGroundControl / Mission Planner talk to the backpack directly. Nothing changes on the backpack or the ground station.
+- Alternatively, an optional **ground-station relay** lets the ground station use the backpack link through the tracker's WiFi.
 
 **Smooth tracking**
 - Between telemetry packets the tracker predicts the aircraft's position and updates the servos 50 times a second, instead of jumping once per packet.
@@ -37,7 +38,9 @@ Antenna tracker for following a model aircraft or drone with a small high-gain a
 4. Place the aircraft next to the tracker with its nose pointing the same way as the antenna at rest. Wait for a GPS fix, then press the **Set button** (or *Actions → Set Home*).
 5. Fly.
 
-For ArduPilot over the backpack's WiFi, and for using a ground station at the same time, see [ELRS Backpack Setup](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/ELRS-Backpack-Setup).
+**ArduPilot over the backpack's WiFi, ground station connected as usual:** in *Settings → Join ELRS backpack WiFi*, tick **Join the backpack's own WiFi** and *Save & reboot*. Switch the tracker on before your phone/PC connects to the backpack. Details and alternatives: [ELRS Backpack Setup](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/ELRS-Backpack-Setup).
+
+> The join-backpack-WiFi mode is newer than the `v3.0.0-web` release binaries. Build from source to use it.
 
 ## Build from source
 ```
