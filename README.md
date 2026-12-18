@@ -41,7 +41,7 @@ Antenna tracker for following a model aircraft or drone with a small high-gain a
 
 **Backpack in WiFi mode, ground station connected as usual:** in *Settings → Join ELRS backpack WiFi*, tick **Join the backpack's own WiFi** and *Save & reboot*. The tracker's own WiFi then moves to **http://10.0.1.2**. For ArduPilot, switch the tracker on before your phone/PC first connects to the backpack. Details and alternatives: [ELRS Backpack Setup](https://github.com/MehmetAkifTSKRN/AntTracker/wiki/ELRS-Backpack-Setup).
 
-> The join-backpack-WiFi mode is newer than the `v3.0.0-web` release binaries. Build from source to use it.
+> The join-backpack-WiFi mode needs `v3.1.0-web` or newer.
 
 ## Build from source
 ```
