@@ -133,8 +133,10 @@ void testMotors() { startMotorTest(); }
 void motorsSetup()
 {
 #if defined(_MOBASERVO)
-  azServo.attach(cfg.az_pin);
-  elServo.attach(cfg.el_pin);
+  // We write microseconds; MobaTools clamps them to the attach() range (default 700-2300),
+  // so attach with the widest range it supports and let the settings decide the limits.
+  azServo.attach(cfg.az_pin, 550, 2600);
+  elServo.attach(cfg.el_pin, 550, 2600);
 #elif defined(_ESPSERVO)
   ESP32PWM::allocateTimer(0);
   ESP32PWM::allocateTimer(1);

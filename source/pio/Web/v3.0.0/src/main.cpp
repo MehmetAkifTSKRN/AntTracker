@@ -17,6 +17,9 @@
 =================================================================================================*/
 #include "aat.h"
 #include <Wire.h>
+#include <Preferences.h>
+#include <esp_wifi.h>
+#include <esp_phy_init.h>
 
 static uint32_t ledMs = 0;
 static bool     ledState = false;
@@ -101,7 +104,41 @@ static void serialConsole()
     if (line == "cfg reset") { settingsFactoryReset(); settingsSave(); Serial.println("Defaults restored, rebooting"); delay(200); ESP.restart(); }
     else if (line == "cfg show") Serial.println(settingsToJson(cfg));
     else if (line == "reboot") ESP.restart();
-    else if (line.length()) Serial.println("Commands: cfg show | cfg reset | reboot");
+    else if (line == "wifi") wifiReport();
+    else if (line == "bpj") bpJoinReport();
+    else if (line == "scan") wifiScan();
+    else if (line == "phy reset") {      // drop stored RF calibration; the chip recalibrates fully on next boot
+      esp_err_t e = esp_phy_erase_cal_data_in_nvs();
+      Serial.printf("RF calibration data erased: %s - rebooting\n", e == ESP_OK ? "ok" : esp_err_to_name(e));
+      delay(200);
+      ESP.restart();
+    }
+    else if (line.startsWith("tx ")) {   // diagnostic: WiFi transmit power in dBm (2..20)
+      float dbm = constrain(line.substring(3).toFloat(), 2.0f, 20.0f);
+      esp_wifi_set_max_tx_power((int8_t)(dbm * 4));
+      wifiReport();
+    }
+    else if (line == "stat") {
+      static const char *src[] = {"none", "UART", "WiFi-UDP", "ESPNOW", "BT", "BLE", "WiFi-decoded"};
+      Serial.printf("STAT telem=%d proto=%s src=%s pkts=%u fixes=%u | gpsFix=%d gps=%d sats=%u hdgOk=%d armed=%d | "
+                    "home=%d lat=%.6f lon=%.6f alt_ag=%.1f | raw az=%.1f el=%.1f  out az=%.1f el=%.1f dist=%.1f  motor az=%.1f el=%.1f\n",
+                    ts.telemGood, protoName(ts.lastProto), src[ts.lastSource <= 6 ? ts.lastSource : 0], ts.packets, ts.fixes,
+                    ts.gpsfixGood, ts.gpsGood, ts.sats, ts.hdgGood, ts.motArmed,
+                    finalHomeStored, cur.lat, cur.lon, cur.alt_ag, rawVec.az, rawVec.el, outVec.az, outVec.el, outVec.dist,
+                    motorAz, motorEl);
+    }
+    else if (line.startsWith("set ")) {   // set <json> e.g. set {"elrs_phrase":"abc","bp_join":false} ; then save+reboot
+      bool rb; String err;
+      if (settingsFromJson(line.substring(4).c_str(), cfg, rb, err)) {
+        settingsSave();
+        Serial.printf("saved (%s change needs reboot) - rebooting\n", rb ? "a" : "no");
+        delay(200);
+        ESP.restart();
+      } else Serial.printf("set failed: %s\n", err.c_str());
+    }
+    else if (line == "sethome") { String m; bool ok = setHomeNow(m); Serial.printf("sethome: %s (%s)\n", ok ? "OK" : "failed", m.c_str()); }
+    else if (line == "clearhome") { clearHome(); Serial.println("home cleared"); }
+    else if (line.length()) Serial.println("Commands: cfg show | cfg reset | wifi | scan | tx <dBm> | stat | sethome | clearhome | reboot");
     line = "";
   }
 }
@@ -112,6 +149,24 @@ void setup()
   Serial.begin(115200);
   delay(500);
   Serial.printf("\nAntenna Tracker v%d.%d.%d (web config)\n", MAJOR_VERSION, MINOR_VERSION, PATCH_LEVEL);
+
+  // First boot of this firmware: drop RF calibration saved by earlier firmware. A stale copy was
+  // found to leave the transmitter mis-tuned (board receives fine, nobody hears its WiFi).
+  // The chip recalibrates on the next boot; this runs once per board.
+  {
+    Preferences p;
+    if (p.begin("aatsys", false)) {
+      if (!p.getBool("phycal", false)) {
+        p.putBool("phycal", true);
+        p.end();
+        esp_phy_erase_cal_data_in_nvs();
+        Serial.println("First boot: cleared old RF calibration, restarting once");
+        delay(100);
+        ESP.restart();
+      }
+      p.end();
+    }
+  }
 
   bool stored = settingsLoad();
   Serial.println(stored ? "Settings loaded from NVS" : "Using default settings");

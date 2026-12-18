@@ -3,9 +3,11 @@
 //=================================================================================================
 #include "aat.h"
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <Update.h>
+#include <Preferences.h>
 #include "web_page.h"
 
 static WebServer server(80);
@@ -118,11 +120,85 @@ static void handleUpdateUpload()
 }
 
 //-------------------------------------------------------------------------------------------------
+void wifiScan()
+{
+  Serial.println("Scanning for WiFi networks (the tracker's own WiFi pauses for ~3 s)...");
+  int n = WiFi.scanNetworks(false, true);
+  Serial.printf("Found %d networks:\n", n);
+  for (int i = 0; i < n; i++)
+    Serial.printf("  %-32s %s ch %2d  %4d dBm\n", WiFi.SSID(i).c_str(), WiFi.BSSIDstr(i).c_str(),
+                  WiFi.channel(i), WiFi.RSSI(i));
+  WiFi.scanDelete();
+}
+
+void wifiReport()
+{
+  wifi_config_t ap = {};
+  esp_wifi_get_config(WIFI_IF_AP, &ap);
+  int8_t pwr = 0;
+  esp_wifi_get_max_tx_power(&pwr);
+  Serial.printf("AP config: ssid \"%s\" hidden %d auth %d channel %d max_conn %d beacon %d | tx power %.1f dBm\n",
+                (const char *)ap.ap.ssid, ap.ap.ssid_hidden, (int)ap.ap.authmode, ap.ap.channel,
+                ap.ap.max_connection, ap.ap.beacon_interval, pwr * 0.25f);
+  // radio settings that can survive reflashing (stored by earlier firmware)
+  uint8_t pAp = 0, pSta = 0;
+  esp_wifi_get_protocol(WIFI_IF_AP, &pAp);
+  esp_wifi_get_protocol(WIFI_IF_STA, &pSta);
+  wifi_bandwidth_t bwAp = WIFI_BW_HT20;
+  esp_wifi_get_bandwidth(WIFI_IF_AP, &bwAp);
+  wifi_country_t cc = {};
+  esp_wifi_get_country(&cc);
+  Serial.printf("Radio: AP protocol 0x%02X STA protocol 0x%02X (1=b 2=g 4=n 8=LR) | AP bandwidth %s | country %.2s ch %d-%d max %d dBm policy %d\n",
+                pAp, pSta, bwAp == WIFI_BW_HT40 ? "HT40" : "HT20", cc.cc, cc.schan, cc.schan + cc.nchan - 1,
+                cc.max_tx_power, (int)cc.policy);
+  Serial.printf("WiFi mode %d | AP \"%s\" IP %s ch %d clients %d | AP MAC %s | STA MAC %s\n",
+                (int)WiFi.getMode(), WiFi.softAPSSID().c_str(), WiFi.softAPIP().toString().c_str(), WiFi.channel(),
+                WiFi.softAPgetStationNum(), WiFi.softAPmacAddress().c_str(), WiFi.macAddress().c_str());
+}
+
+static void onWifiEvent(WiFiEvent_t e, WiFiEventInfo_t info)
+{
+  switch (e) {
+    case ARDUINO_EVENT_WIFI_AP_START: Serial.println("WiFi: AP started"); break;
+    case ARDUINO_EVENT_WIFI_AP_STOP: Serial.println("WiFi: AP stopped"); break;
+    case ARDUINO_EVENT_WIFI_AP_STACONNECTED: {
+      const uint8_t *m = info.wifi_ap_staconnected.mac;
+      Serial.printf("WiFi: device %02X:%02X:%02X:%02X:%02X:%02X joined the tracker WiFi\n", m[0], m[1], m[2], m[3], m[4], m[5]);
+      break;
+    }
+    case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED: Serial.println("WiFi: a device left the tracker WiFi"); break;
+    case ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED:
+      Serial.printf("WiFi: gave address %s to the device\n", IPAddress(info.wifi_ap_staipassigned.ip.addr).toString().c_str());
+      break;
+    default: break;
+  }
+}
+
 void webSetup()
 {
   // ---------- WiFi ----------
   WiFi.persistent(false);
+  WiFi.onEvent(onWifiEvent);
   WiFi.mode(WIFI_AP_STA);
+  // Older firmware can leave WiFi settings in flash that make our access point invisible.
+  // Wipe them once (we never store WiFi settings ourselves) and restart: the WiFi stack is only
+  // in a clean state after a fresh boot. Then set the modes we need explicitly.
+  {
+    Preferences p;
+    if (p.begin("aat", false)) {
+      bool clean = p.getBool("wifiClean", false);
+      if (!clean) p.putBool("wifiClean", true);
+      p.end();
+      if (!clean) {
+        esp_wifi_restore();
+        Serial.println("WiFi: cleared WiFi settings left by older firmware, restarting once");
+        delay(200);
+        ESP.restart();
+      }
+    }
+  }
+  esp_wifi_set_protocol(WIFI_IF_AP, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
+  esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20);
   WiFi.setSleep(false);
   linkPreWifi();                                   // ESPNOW: set STA MAC before anything connects
   if (bpJoinActive()) {                            // backpack network is 10.0.0.x: move our AP off it
@@ -158,10 +234,17 @@ void webSetup()
   server.onNotFound(handleNotFound);
   server.begin();
   Serial.printf("Web UI at http://%s/\n", apIpStr);
+  wifiReport();
 }
 
 void webLoop()
 {
+  static uint32_t statusMs = 0;
+  if (millis() - statusMs > 30000) {   // heartbeat on serial: is our WiFi still up?
+    statusMs = millis();
+    Serial.printf("[status] WiFi mode %d, AP \"%s\" ch %d, devices connected %d, heap %u\n", (int)WiFi.getMode(),
+                  WiFi.softAPSSID().c_str(), WiFi.channel(), WiFi.softAPgetStationNum(), ESP.getFreeHeap());
+  }
   dns.processNextRequest();
   server.handleClient();
   if (rebootAt && millis() > rebootAt) {

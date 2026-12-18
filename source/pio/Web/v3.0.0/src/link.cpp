@@ -110,13 +110,16 @@ void handlePacket(const uint8_t *data, int len, uint8_t source)
   if (len <= 0) return;
   ts.lastSource = source;
 
-  // 1. MSP v2 wrapper as used by the ELRS backpack: '$' 'X' dir flag func(2) size(2) payload crc
+  // 1. MSP v2 wrapper(s) as used by the ELRS backpack: '$' 'X' dir flag func(2) size(2) payload crc
+  //    A single UDP/ESP-NOW datagram may carry several MSP frames back to back.
   if (len >= 8 && data[0] == '$' && data[1] == 'X') {
-    uint16_t func = data[4] | (data[5] << 8);
-    uint16_t size = data[6] | (data[7] << 8);
-    if (size > len - 8) size = len - 8;
-    (void)func;   // 0x0011 = MSP_ELRS_BACKPACK_CRSF_TLM; content is classified below anyway
-    if (size > 0) handlePacket(data + 8, size, source);
+    int i = 0;
+    while (i + 9 <= len && data[i] == '$' && data[i + 1] == 'X') {
+      uint16_t size = data[i + 6] | (data[i + 7] << 8);
+      if (i + 8 + size + 1 > len) size = len - i - 9;   // clamp a truncated last frame
+      if (size > 0) handlePacket(data + i + 8, size, source);
+      i += 8 + size + 1;                                 // header + payload + crc
+    }
     return;
   }
   // 2. MAVLink v1/v2 frames
@@ -190,10 +193,28 @@ static void espnowSetup()
 void linkPreWifi()
 {
   if (cfg.medium != MED_ESPNOW && cfg.medium != MED_ELRS_BACKPACK) return;
+  bool allZero = true;
+  for (int i = 0; i < 6; i++) if (elrsUID[i]) allZero = false;
+  if (allZero) return;          // no UID yet: leave the WiFi MAC alone (a zero MAC breaks WiFi)
   uint8_t mac[6];
   memcpy(mac, elrsUID, 6);
   mac[0] &= ~0x01;
-  esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_LR);
+  // The original firmware enabled Espressif Long Range (LR) here. In AP+STA mode LR also ends up on
+  // our own access point, and phones cannot receive LR beacons - "AAT-Tracker" disappears.
+  // Keep our AP on plain b/g/n; if the chip still applies LR to the AP, drop LR completely
+  // (ESPNOW from the backpack uses normal 802.11b rates by default).
+  const uint8_t bgn = WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N;
+  esp_wifi_set_protocol(WIFI_IF_STA, bgn | WIFI_PROTOCOL_LR);
+  esp_wifi_set_protocol(WIFI_IF_AP, bgn);
+  uint8_t pAp = 0;
+  esp_wifi_get_protocol(WIFI_IF_AP, &pAp);
+  if (pAp & WIFI_PROTOCOL_LR) {
+    esp_wifi_set_protocol(WIFI_IF_STA, bgn);
+    esp_wifi_set_protocol(WIFI_IF_AP, bgn);
+    esp_wifi_get_protocol(WIFI_IF_AP, &pAp);
+    Serial.println("ESPNOW: LR mode disabled so phones can see the tracker WiFi");
+  }
+  Serial.printf("Radio protocol: AP 0x%02X (must not include LR 0x08)\n", pAp);
   if (esp_wifi_set_mac(WIFI_IF_STA, mac) != ESP_OK) Serial.println("ESPNOW: failed to set STA MAC");
 }
 

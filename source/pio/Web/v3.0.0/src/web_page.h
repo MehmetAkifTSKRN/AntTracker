@@ -134,7 +134,7 @@ const S=[
  ['az_min_us','Azimuth PWM at 0 deg (us)','num'],['az_max_us','Azimuth PWM at max (us)','num'],
  ['el_min_us','Elevation PWM at 0 deg (us)','num'],['el_max_us','Elevation PWM at 180 deg (us)','num'],
  ['az_mid_front','Azimuth mid-front (deg)','num',0,0,'Servo angle that points straight ahead'],['el_start','Elevation at start (deg)','num'],
- ['servo_speed','Servo speed limit (0 = fastest)','num'],['test_motors','Motor test sweep at boot','chk'],
+ ['servo_speed','Servo speed limit (100 = original, 0 = no limit)','num'],['test_motors','Motor test sweep at boot','chk'],
  ['st_steps_rev','Stepper steps / rev','num',0,1],['st_speed','Stepper speed','num'],['st_accel','Stepper accel','num']]],
 ['Prediction / smoothing',[
  ['pred_enable','Predict position between packets','chk'],
@@ -167,12 +167,20 @@ async function loadSettings(){const r=await fetch('/api/settings');cfg=await r.j
  $('#jogaz').max=cfg.az360?360:180}
 function collect(){const o={};for(const [g,fs] of S)for(const [k,,t] of fs){const e=$('#c_'+k);if(!e)continue;
  if(t=='chk')o[k]=e.checked;else if(t=='num'||t=='sel')o[k]=Number(e.value);else o[k]=e.value}return o}
-async function save(reboot){const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())});
+// Where the page will be after a reboot: "Join backpack WiFi" moves the tracker's own WiFi to 10.0.1.2
+function addrFor(c){const h=location.hostname;if(h!='10.0.0.2'&&h!='10.0.1.2')return h;
+ return (c.bp_join&&(c.medium==6||c.medium==2))?'10.0.1.2':'10.0.0.2'}
+let goTo=null;
+async function save(reboot){const c=collect();const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});
  const j=await r.json();if(!j.ok){toast('Error: '+j.error,6000);return}
- if(reboot){await act('reboot');return}
+ if(reboot){goTo=addrFor(c);await act('reboot');return}
  toast(j.reboot?'Saved. Some changes need a reboot.':'Saved and applied.');loadSettings()}
 async function act(a,extra=''){const r=await fetch('/api/action?do='+a+extra,{method:'POST'});const j=await r.json().catch(()=>({msg:'ok'}));
- if(a!='jog'&&a.indexOf('adjust')<0)toast(j.msg||'ok');if(a=='reboot'||a=='factory')setTimeout(()=>location.reload(),6000);return j}
+ if(a!='jog'&&a.indexOf('adjust')<0)toast(j.msg||'ok');if(a=='reboot'||a=='factory'){
+  const t=a=='factory'?'10.0.0.2':(goTo||(loaded?addrFor(cfg):location.hostname));
+  if(t!=location.hostname)toast('Rebooting. The tracker will be at http://'+t+' - this page goes there automatically.',9000);
+  setTimeout(()=>{if(t!=location.hostname)location.href='http://'+t+'/';else location.reload()},9000)}
+ return j}
 let jt=0;function jog(){$('#jaz').textContent=$('#jogaz').value;$('#jel').textContent=$('#jogel').value;
  const n=Date.now();if(n-jt<80)return;jt=n;act('jog',`&az=${$('#jogaz').value}&el=${$('#jogel').value}`)}
 async function exportCfg(){const r=await fetch('/api/settings');const b=new Blob([await r.text()],{type:'application/json'});
@@ -211,4 +219,5 @@ async function poll(){try{const r=await fetch('/api/status');const s=await r.jso
  $('#sysinfo').textContent=`v${s.ver} | uptime ${Math.round(s.uptime/60)} min | free heap ${s.heap} B`;
  $('#stepper').classList.toggle('hide',!s.steppers);dial(s)}catch(e){} setTimeout(poll,500)}
 buildForms();poll();
+$('#c_bp_join').addEventListener('change',e=>{if(e.target.checked)alert('In this mode the tracker joins the ELRS backpack\'s WiFi, and its own WiFi "AAT-Tracker" moves to http://10.0.1.2 (also reachable at http://10.0.0.250 from the backpack\'s WiFi). After Save & reboot this page will take you there.')});
 </script></body></html>)HTML";

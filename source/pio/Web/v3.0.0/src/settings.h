@@ -77,7 +77,7 @@ enum Protocol : int32_t {
   I(el_max_us,       2400,    L)                                                           \
   I(az_mid_front,    90,      L)                                                           \
   I(el_start,        0,       L)                                                           \
-  I(servo_speed,     0,       L)  /* MobaTools speed, 0 = fastest */                       \
+  I(servo_speed,     100,     L)  /* MobaTools speed as in the original, 0 = no limit */                       \
   B(test_motors,     true,    L)  /* sweep motors at boot */                               \
   I(st_steps_rev,    3200,    R)                                                           \
   I(st_speed,        1000,    L)                                                           \

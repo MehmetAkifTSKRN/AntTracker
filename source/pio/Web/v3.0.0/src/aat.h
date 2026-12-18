@@ -129,9 +129,12 @@ bool bpJoinActive();
 void bpJoinSetup();
 void bpJoinLoop();
 void bpJoinStatusJson(String &out);
+void bpJoinReport();
 String bpJoinStaIp();
 
 // web.cpp
+void wifiReport();
+void wifiScan();
 const char *trackerApIp();
 void webSetup();
 void webLoop();
